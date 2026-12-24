@@ -10,16 +10,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - revision: fd78394bae377caa88f70eef10b116d3de2a9e53
-            base: ae45e00923e026b2edd037bcac8d61be11976b46
-            scope: foundation
-            runner: ubuntu-24.04
-          - revision: 1b4ac9193e205e85f5922f118d5642240f8360de
-            base: fd78394bae377caa88f70eef10b116d3de2a9e53
+          - revision: 4db3015dbf1837f5c6a8b8d36199c7fce15d37b8
+            base: d37b0c6691f04307cec14ac0daa12d848fd1b6c7
             scope: upstream
             runner: ubuntu-24.04
-          - revision: 1b4ac9193e205e85f5922f118d5642240f8360de
-            base: fd78394bae377caa88f70eef10b116d3de2a9e53
+          - revision: 4db3015dbf1837f5c6a8b8d36199c7fce15d37b8
+            base: d37b0c6691f04307cec14ac0daa12d848fd1b6c7
             scope: macos-lanes
             runner: macos-15
     name: ${{ matrix.scope }}
@@ -39,6 +35,9 @@ jobs:
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: 'false'
+      - name: Install the pinned headless browser
+        if: matrix.scope == 'upstream'
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
       - name: Run the downstream change gate
         if: matrix.scope != 'macos-lanes'
         env:
@@ -47,5 +46,5 @@ jobs:
           git rev-parse HEAD
           vp run check:changed "$BASE"
       - name: Check background Git lane isolation
-        if: ${{ always() && matrix.scope != 'foundation' }}
+        if: ${{ !cancelled() }}
         run: vp test run apps/server/src/vcs/GitVcsDriverCore.test.ts -t 'runs background Git in its own lane'
