@@ -1,0 +1,39 @@
+name: Verify open downstream work
+on:
+  push:
+    branches: [codex/verify-open-workbench-prs]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - revision: fd78394bae377caa88f70eef10b116d3de2a9e53
+            base: ae45e00923e026b2edd037bcac8d61be11976b46
+            scope: foundation
+          - revision: 6b70de9e8ea79eccf39a99620869a51f58e00f00
+            base: fd78394bae377caa88f70eef10b116d3de2a9e53
+            scope: upstream
+    name: ${{ matrix.scope }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/setup-ci-deps
+        with:
+          save-pnpm-store: 'false'
+      - name: Run the downstream change gate
+        env:
+          BASE: ${{ matrix.base }}
+        run: |
+          git rev-parse HEAD
+          vp run check:changed "$BASE"
+      - name: Check background Git lane isolation
+        if: matrix.scope == 'upstream'
+        run: vp test run apps/server/src/vcs/GitVcsDriverCore.test.ts -t 'runs background Git in its own lane'
