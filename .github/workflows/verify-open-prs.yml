@@ -32,7 +32,7 @@ jobs:
         run: |
           git init -q
           git remote add origin https://github.com/aeskar/agent-workbench.git
-          git fetch --no-tags --depth=2 origin "$REVISION"
+          git fetch --no-tags --depth=3 origin "$REVISION"
           git sparse-checkout set --no-cone '/*' '!/.repos/' '!/apps/mobile/modules/t3-terminal/Vendor/**/*.a'
           git -c advice.detachedHead=false checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$REVISION"
