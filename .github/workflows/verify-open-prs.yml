@@ -13,32 +13,39 @@ jobs:
           - revision: fd78394bae377caa88f70eef10b116d3de2a9e53
             base: ae45e00923e026b2edd037bcac8d61be11976b46
             scope: foundation
-          - revision: 6b70de9e8ea79eccf39a99620869a51f58e00f00
+            runner: ubuntu-24.04
+          - revision: 1b4ac9193e205e85f5922f118d5642240f8360de
             base: fd78394bae377caa88f70eef10b116d3de2a9e53
             scope: upstream
+            runner: ubuntu-24.04
+          - revision: 1b4ac9193e205e85f5922f118d5642240f8360de
+            base: fd78394bae377caa88f70eef10b116d3de2a9e53
+            scope: macos-lanes
+            runner: macos-15
     name: ${{ matrix.scope }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: ${{ matrix.revision }}
-          persist-credentials: false
-          fetch-depth: 2
-          sparse-checkout: |
-            /*
-            !/.repos/
-            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
-          sparse-checkout-cone-mode: false
+      - name: Fetch the exact source revision
+        env:
+          REVISION: ${{ matrix.revision }}
+        run: |
+          git init -q
+          git remote add origin https://github.com/aeskar/agent-workbench.git
+          git fetch --no-tags --depth=2 origin "$REVISION"
+          git sparse-checkout set --no-cone '/*' '!/.repos/' '!/apps/mobile/modules/t3-terminal/Vendor/**/*.a'
+          git -c advice.detachedHead=false checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$REVISION"
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: 'false'
       - name: Run the downstream change gate
+        if: matrix.scope != 'macos-lanes'
         env:
           BASE: ${{ matrix.base }}
         run: |
           git rev-parse HEAD
           vp run check:changed "$BASE"
       - name: Check background Git lane isolation
-        if: matrix.scope == 'upstream'
+        if: ${{ always() && matrix.scope != 'foundation' }}
         run: vp test run apps/server/src/vcs/GitVcsDriverCore.test.ts -t 'runs background Git in its own lane'
