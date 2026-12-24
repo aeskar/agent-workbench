@@ -25,6 +25,11 @@ jobs:
           ref: ${{ matrix.revision }}
           persist-credentials: false
           fetch-depth: 2
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
         with:
           save-pnpm-store: 'false'
