@@ -165,17 +165,18 @@ describe("isNonRepositoryGitStderr", () => {
 
 it.effect("runs background Git in its own lane so user commands never queue behind it", () =>
   Effect.gen(function* () {
-    const gate = yield* Deferred.make<void>();
+    const releaseBackground = yield* Deferred.make<void>();
+    const releaseForeground = yield* Deferred.make<void>();
     const starts = yield* Queue.unbounded<string>();
     const spawner = ChildProcessSpawner.make((command) =>
       Effect.gen(function* () {
-        yield* Queue.offer(
-          starts,
-          ChildProcess.isStandardCommand(command) ? String(command.args[0]) : "",
-        );
+        const lane = ChildProcess.isStandardCommand(command) ? String(command.args[0]) : "";
+        yield* Queue.offer(starts, lane);
         return ChildProcessSpawner.makeHandle({
           ...makeSuccessfulHandle("ok"),
-          exitCode: Deferred.await(gate).pipe(Effect.as(ChildProcessSpawner.ExitCode(0))),
+          exitCode: Deferred.await(
+            lane === "background" ? releaseBackground : releaseForeground,
+          ).pipe(Effect.as(ChildProcessSpawner.ExitCode(0))),
         });
       }),
     );
@@ -192,23 +193,22 @@ it.effect("runs background Git in its own lane so user commands never queue behi
         concurrency: "unbounded",
       },
     ).pipe(Effect.provideService(GitVcsDriver.BackgroundGitWork, true), Effect.forkChild);
+    // Fill the background lane before any foreground command tries to start.
+    assert.deepStrictEqual(yield* Queue.takeN(starts, 2), ["background", "background"]);
     const foreground = yield* Effect.forEach(Array.from({ length: 4 }), () => run(["foreground"]), {
       concurrency: "unbounded",
     }).pipe(Effect.forkChild);
 
-    yield* TestClock.adjust("2 seconds");
-    const started = yield* Queue.takeAll(starts);
-    assert.deepStrictEqual([...started].toSorted(), [
-      "background",
-      "background",
+    assert.deepStrictEqual(yield* Queue.takeN(starts, 4), [
       "foreground",
       "foreground",
       "foreground",
       "foreground",
     ]);
-    yield* Deferred.succeed(gate, undefined);
-    assert.equal((yield* Fiber.join(background)).length, 12);
+    yield* Deferred.succeed(releaseForeground, undefined);
     assert.equal((yield* Fiber.join(foreground)).length, 4);
+    yield* Deferred.succeed(releaseBackground, undefined);
+    assert.equal((yield* Fiber.join(background)).length, 12);
   }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
